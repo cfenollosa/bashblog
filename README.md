@@ -3,6 +3,8 @@ bashblog
 
 A single Bash script to create blogs. 
 
+(Now with `bbmail.sh`, a totally optional companion script to send blogposts by email. Create your own mailing list!)
+
 I created it because I wanted a very, very simple way to post entries to a blog by using a public folder on my server, without any special requirements and dependencies. Works on GNU/Linux, OSX and BSD.
 
 *How simple? Just type `./bb.sh post` and start writing your blogpost.*
