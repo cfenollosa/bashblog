@@ -17,7 +17,7 @@ global_config=".config"
 # by the 'global_config' file contents
 global_variables() {
     global_software_name="BashBlog"
-    global_software_version="2.13"
+    global_software_version="2.14"
 
     # Blog title
     global_title="My fancy blog"
@@ -79,6 +79,8 @@ global_variables() {
     # feed file (rss in this case)
     blog_feed="feed.rss"
     number_of_feed_articles="10"
+    # Set to "yes" to also generate a feed for each tag, e.g. tag_linux.rss, linked from the tags index page
+    category_feeds=""
     # "cut" blog entry when putting it to index page. Leave blank for full articles in front page
     # i.e. include only up to first '<hr>', or '----' in markdown
     cut_do=""
@@ -92,6 +94,13 @@ global_variables() {
     # prefix for tags/categories files
     # please make sure that no other html file starts with this prefix
     prefix_tags="tag_"
+    # Optional descriptions for the tags. Three elements for each one: the tag name, a short sentence
+    # for the "All tags" page, and a longer html description for the top of the tag page. Format:
+    # tags_descriptions=(
+    #     linux "Everything about Linux"
+    #           '<p>I have been using Linux since 1998...</p>'
+    # )
+    tags_descriptions=()
     # "staticpage" tags are used for pages which are not really blogposts but rather
     # "static" pages (about the author, a landing page...)
     # any post tagged with the staticpage_tag will (i) not have a title and author at the top,
@@ -131,6 +140,8 @@ global_variables() {
     template_tags_posts="posts"
     template_tags_posts_2_4="posts"  # Some slavic languages use a different plural form for 2-4 items
     template_tags_posts_singular="post"
+    # Text to display for the feed link on "All tags" page
+    template_tags_feed="feed"
     # "Posts tagged" (text on a title of a page with index of one tag, like "My Blog - Posts tagged "Music"")
     template_tag_title="Posts tagged"
     # "Tags:" (beginning of line in HTML file with list of all tags for this article)
@@ -179,6 +190,9 @@ global_variables_check() {
         exit 1
     [[ $footer_file == .footer.html ]] &&
         echo "Please check your configuration. '.footer.html' is not a valid value for the setting 'footer_file'" &&
+        exit 1
+    (( ${#tags_descriptions[@]} % 3 )) &&
+        echo "Please check your configuration. 'tags_descriptions' needs three elements for each tag: the tag, a short sentence and an introduction" &&
         exit 1
 }
 
@@ -359,6 +373,13 @@ twitter_card() {
 
     local description="$global_description"
     [[ "$post_type" == "article" ]] && description=$(grep -v "^<p>$template_tags_line_header" "$1" | sed -e 's/<[^>]*>//g' | tr '\n' ' ' | sed "s/\"/'/g" | head -c 250)
+    # Tag pages use the short description of their tag, if any
+    if [[ $4 == "$global_url/$prefix_tags"*.html ]]; then
+        local tag=${4#"$global_url/$prefix_tags"}
+        description=$(tag_description "${tag%.html}" 1)
+        [[ -z $description ]] && description=$global_description
+        description=${description//\"/\'}
+    fi
     echo "<meta property='og:description' content=\"$description\" />"
 
     echo "<meta property='og:url' content='$4' />"
@@ -497,6 +518,11 @@ create_html_page() {
         page_url=${page_url%.tmp}
         [[ $page_url == "$index_file".* ]] && page_url=$index_file
         twitter_card "$content" "$title" "$index" "$global_url/$page_url"
+        # Tag pages also announce their own feed
+        if [[ $category_feeds == yes && $page_url == "$prefix_tags"*.html ]]; then
+            local feed_title=${title//\"/\'}
+            echo "<link rel=\"alternate\" type=\"application/rss+xml\" title=\"$feed_title\" href=\"${page_url%.html}.rss\" />"
+        fi
         echo "</head><body>"
         # stuff to add before the actual body content
         [[ -n $body_begin_file ]] && cat "$body_begin_file"
@@ -768,7 +794,11 @@ all_tags() {
                 2|3|4) word=$template_tags_posts_2_4;;
                 *) word=$template_tags_posts;;
             esac
-            echo "<li><a href=\"$i\">$tagname</a> &mdash; $nposts $word</li>"
+            tag_feed=""
+            [[ $category_feeds == yes ]] && tag_feed=" &mdash; <a href=\"${i%.html}.rss\">$template_tags_feed</a>"
+            tag_desc=$(tag_description "$tagname" 1)
+            [[ -n $tag_desc ]] && tag_desc=" &mdash; <i>$tag_desc</i>"
+            echo "<li><a href=\"$i\">$tagname</a>$tag_feed &mdash; $nposts $word$tag_desc</li>"
         done
         echo "" 1>&3
         echo "</ul>"
@@ -859,11 +889,12 @@ rebuild_tags() {
     fi
     echo -n "Rebuilding tag pages "
     n=0
+    # Also the tag feeds, so none is left behind if 'category_feeds' is disabled
     if [[ -n $all_tags ]]; then
-        rm ./"$prefix_tags"*.html &> /dev/null
+        rm ./"$prefix_tags"*.html ./"$prefix_tags"*.rss &> /dev/null
     else
         for i in $tags; do
-            rm "./$prefix_tags$i.html" &> /dev/null
+            rm "./$prefix_tags$i.html" "./$prefix_tags$i.rss" &> /dev/null
         done
     fi
     # First we will process all files and create temporal tag files
@@ -890,10 +921,30 @@ rebuild_tags() {
     while IFS='' read -r i; do
         tagname=${i#./"$prefix_tags"}
         tagname=${tagname%.tmp.html}
+        echo -n "."
+        tag_intro=$(tag_description "$tagname" 2)
+        if [[ -n $tag_intro ]]; then
+            { echo "<div class=\"tag_description\">$tag_intro</div>"; cat "$i"; } > "$i.intro"
+            mv "$i.intro" "$i"
+        fi
         create_html_page "$i" "$prefix_tags$tagname.html" yes "$global_title &mdash; $template_tag_title \"$tagname\"" "$global_author"
         rm "$i"
+        [[ $category_feeds == yes ]] &&
+            make_rss "$prefix_tags$tagname.rss" "$global_title &#8212; $template_tag_title \"$tagname\"" \
+                "$prefix_tags$tagname.html" "$(posts_with_tags "$tagname" | sed 's|^|./|')" "$(tag_description "$tagname" 1)"
     done < <(ls -t ./"$prefix_tags"*.tmp.html 2>/dev/null)
     echo
+}
+
+# Prints the description of a tag, from 'tags_descriptions'
+#
+# $1 the tag
+# $2 1 for the short sentence, 2 for the introduction
+tag_description() {
+    local i
+    for (( i = 0; i + 2 < ${#tags_descriptions[@]}; i += 3 )); do
+        [[ ${tags_descriptions[i]} == "$1" ]] && echo "${tags_descriptions[i + $2]}" && return
+    done
 }
 
 # Return the post title
@@ -954,47 +1005,77 @@ list_posts() {
     echo -e "$lines" | column -t -s "#"
 }
 
-# Generate the feed file
-make_rss() {
-    echo -n "Making RSS "
+# Reads HTML from stdin and prints it with absolute URLs, since feed readers
+# can't resolve relative links and images
+# The same function is in bbmail.sh. Keep both in sync
+#
+# $1 (optional) the public URL of the page, to resolve links like "#section" or "?page=2"
+absolute_urls() {
+    local scheme=${global_url%%://*} rest=${global_url#*://}
+    local origin="$scheme://${rest%%/*}" a args=()
+    for a in src href; do
+        args+=(-e "s|$a=([\"'])//|$a=\1$scheme://|g"
+               -e "s|$a=([\"'])/|$a=\1$origin/|g"
+               -e "s|$a=([\"'])([^\"'#/:?]+)([\"'#/?])|$a=\1$global_url/\2\3|g")
+        [[ -n $1 ]] && args+=(-e "s|$a=([\"'])([#?])|$a=\1$1\2|g")
+    done
+    sed -E "${args[@]}"
+}
 
-    rssfile=$blog_feed.$RANDOM
-    while [[ -f $rssfile ]]; do rssfile=$blog_feed.$RANDOM; done
+# Generate a feed file. Without arguments, the main feed with all the posts
+#
+# $1 (optional) the feed file
+# $2 the title of the feed
+# $3 the page the feed belongs to
+# $4 the posts, newest first, one per line
+# $5 (optional) the description of the feed
+make_rss() {
+    local feed=${1:-$blog_feed} title=${2:-$global_title} link=${3:-$index_file} posts=$4 rssfile pubdate n i
+    local description=${5:-$global_description}
+    # The main feed shows its progress. The tag feeds are part of the tag pages progress
+    if [[ -z $1 ]]; then
+        echo -n "Making RSS "
+        posts=$(ls -t ./*.html)
+    fi
+
+    rssfile=$feed.$RANDOM
+    while [[ -f $rssfile ]]; do rssfile=$feed.$RANDOM; done
 
     {
         pubdate=$(LC_ALL=C date +"$date_format_full")
         echo '<?xml version="1.0" encoding="UTF-8" ?>' 
         echo '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">' 
-        echo "<channel><title>$global_title</title><link>$global_url/$index_file</link>"
-        echo "<description>$global_description</description><language>en</language>"
+        echo "<channel><title>$title</title><link>$global_url/$link</link>"
+        echo "<description>$description</description><language>en</language>"
         echo "<lastBuildDate>$pubdate</lastBuildDate>"
         echo "<pubDate>$pubdate</pubDate>"
-        echo "<atom:link href=\"$global_url/$blog_feed\" rel=\"self\" type=\"application/rss+xml\" />"
+        echo "<atom:link href=\"$global_url/$feed\" rel=\"self\" type=\"application/rss+xml\" />"
     
         n=0
         while IFS='' read -r i; do
+            [[ -z $i ]] && continue
             is_boilerplate_file "$i" && continue
             is_staticpage "$i" && continue
             ((n >= number_of_feed_articles)) && break # max 10 items
-            echo -n "." 1>&3
+            [[ -z $1 ]] && echo -n "." 1>&3
             echo '<item><title>' 
             get_post_title "$i"
             echo '</title><description><![CDATA[' 
-            get_html_file_content 'text' 'entry' $cut_do <"$i"
+            get_html_file_content 'text' 'entry' $cut_do <"$i" | absolute_urls "$global_url/${i#./}"
             echo "]]></description><link>$global_url/${i#./}</link>" 
             echo "<guid>$global_url/$i</guid>" 
             echo "<dc:creator>$(get_post_author "$i")</dc:creator>" 
             echo "<pubDate>$(LC_ALL=C date -r "$i" +"$date_format_full")</pubDate></item>"
     
             n=$(( n + 1 ))
-        done < <(ls -t ./*.html)
+        done <<< "$posts"
     
         echo '</channel></rss>'
     } 3>&1 >"$rssfile"
-    echo ""
+    [[ -z $1 ]] && echo ""
 
-    mv "$rssfile" "$blog_feed"
-    chmod 644 "$blog_feed"
+    mv "$rssfile" "$feed"
+    chmod 644 "$feed"
 }
 
 # generate headers, footers, etc

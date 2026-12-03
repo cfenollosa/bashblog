@@ -133,6 +133,10 @@ As a guideline, pull requests should:
 
 Changelog
 ---------
+- 2.14     Much improved feed and tag handling!<br/>
+           `make_rss()` now converts relative URLs to absolute in the feed.<br/>
+           New option `category_feeds` creates an RSS feed for each category.<br/>
+           New option `tags_descriptions` lets you describe each tag with both a short (for `all_tags.html`) and a long string (for `tag_xxx.html`)
 - 2.13     New command: `print` outputs the post content. Useful to pipe it to a mailer or a pager<br/>
            Added `global_no_twitter_comments` to disable Twitter comments but keep the username for cards
 - 2.12     Improved handling of Twitter cards along with Opengraph tags.
