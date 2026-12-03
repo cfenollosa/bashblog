@@ -133,6 +133,7 @@ As a guideline, pull requests should:
 
 Changelog
 ---------
+- 2.15     Updated Google Analytics to GA4
 - 2.14     Much improved feed and tag handling!<br/>
            `make_rss()` now converts relative URLs to absolute in the feed.<br/>
            New option `category_feeds` creates an RSS feed for each category.<br/>

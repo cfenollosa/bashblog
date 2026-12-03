@@ -17,7 +17,7 @@ global_config=".config"
 # by the 'global_config' file contents
 global_variables() {
     global_software_name="BashBlog"
-    global_software_version="2.14"
+    global_software_version="2.15"
 
     # Blog title
     global_title="My fancy blog"
@@ -36,11 +36,9 @@ global_variables() {
     # CC by-nc-nd is a good starting point, you can change this to "&copy;" for Copyright
     global_license="CC by-nc-nd"
 
-    # If you have a Google Analytics ID (UA-XXXXX) and wish to use the standard
-    # embedding code, put it on global_analytics
-    # If you have custom analytics code (i.e. non-google) or want to use the Universal
-    # code, leave global_analytics empty and specify a global_analytics_file
+    # If you have a Google Analytics 4 ID (G-XXXXXXX) bashblog will generate the standard embedding code with your ID
     global_analytics=""
+    # If you have custom analytics code, leave global_analytics empty and specify a global_analytics_file
     global_analytics_file=""
 
     # Leave this empty (i.e. "") if you don't want to use feedburner, 
@@ -194,6 +192,8 @@ global_variables_check() {
     (( ${#tags_descriptions[@]} % 3 )) &&
         echo "Please check your configuration. 'tags_descriptions' needs three elements for each tag: the tag, a short sentence and an introduction" &&
         exit 1
+    [[ -z $global_analytics_file && -n $global_analytics && $global_analytics != G-* ]] &&
+        echo "Warning: 'global_analytics' must be a Google Analytics 4 ID (G-...). Universal Analytics IDs (UA-...) stopped collecting data in 2023, so no analytics code was added" >&2
 }
 
 
@@ -218,24 +218,16 @@ markdown() {
 
 # Prints the required google analytics code
 google_analytics() {
-    [[ -z $global_analytics && -z $global_analytics_file ]]  && return
-
-    if [[ -z $global_analytics_file ]]; then
-        echo "<script type=\"text/javascript\">
-
-        var _gaq = _gaq || [];
-        _gaq.push(['_setAccount', '${global_analytics}']);
-        _gaq.push(['_trackPageview']);
-
-        (function() {
-        var ga = document.createElement('script'); ga.type = 'text/javascript'; ga.async = true;
-        ga.src = ('https:' == document.location.protocol ? 'https://ssl' : 'http://www') + '.google-analytics.com/ga.js';
-        var s = document.getElementsByTagName('script')[0]; s.parentNode.insertBefore(ga, s);
-        })();
-
-        </script>"
-    else
+    if [[ -n $global_analytics_file ]]; then
         cat "$global_analytics_file"
+    elif [[ $global_analytics == G-* ]]; then
+        echo "<script async src=\"https://www.googletagmanager.com/gtag/js?id=$global_analytics\"></script>
+        <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag(){dataLayer.push(arguments);}
+        gtag('js', new Date());
+        gtag('config', '$global_analytics');
+        </script>"
     fi
 }
 
