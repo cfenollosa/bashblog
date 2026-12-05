@@ -133,6 +133,7 @@ As a guideline, pull requests should:
 
 Changelog
 ---------
+- 2.16     New options `feed_header_file` and `feed_footer_file` for easier templating of feed posts
 - 2.15     Updated Google Analytics to GA4
 - 2.14     Much improved feed and tag handling!<br/>
            `make_rss()` now converts relative URLs to absolute in the feed.<br/>

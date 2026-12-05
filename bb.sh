@@ -17,7 +17,7 @@ global_config=".config"
 # by the 'global_config' file contents
 global_variables() {
     global_software_name="BashBlog"
-    global_software_version="2.15"
+    global_software_version="2.16"
 
     # Blog title
     global_title="My fancy blog"
@@ -77,6 +77,9 @@ global_variables() {
     # feed file (rss in this case)
     blog_feed="feed.rss"
     number_of_feed_articles="10"
+    # HTML files added before and after each post on the feeds
+    feed_header_file=""
+    feed_footer_file=""
     # Set to "yes" to also generate a feed for each tag, e.g. tag_linux.rss, linked from the tags index page
     category_feeds=""
     # "cut" blog entry when putting it to index page. Leave blank for full articles in front page
@@ -452,7 +455,7 @@ is_boilerplate_file() {
     done
 
     case $name in
-    ( "$index_file" | "$archive_index" | "$tags_index" | "$footer_file" | "$header_file" | "$global_analytics_file" | "$prefix_tags"* )
+    ( "$index_file" | "$archive_index" | "$tags_index" | "$footer_file" | "$header_file" | "$feed_header_file" | "$feed_footer_file" | "$global_analytics_file" | "$prefix_tags"* )
         return 0 ;;
     ( * ) # Check for excluded
         for excl in "${html_exclude[@]}"; do
@@ -1053,7 +1056,11 @@ make_rss() {
             echo '<item><title>' 
             get_post_title "$i"
             echo '</title><description><![CDATA[' 
-            get_html_file_content 'text' 'entry' $cut_do <"$i" | absolute_urls "$global_url/${i#./}"
+            {
+                [[ -f $feed_header_file ]] && cat "$feed_header_file"
+                get_html_file_content 'text' 'entry' $cut_do <"$i"
+                [[ -f $feed_footer_file ]] && cat "$feed_footer_file"
+            } | absolute_urls "$global_url/${i#./}"
             echo "]]></description><link>$global_url/${i#./}</link>" 
             echo "<guid>$global_url/$i</guid>" 
             echo "<dc:creator>$(get_post_author "$i")</dc:creator>" 
